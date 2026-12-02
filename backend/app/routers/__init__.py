@@ -1,6 +1,4 @@
-"""业务路由汇总：所有模块共用一套资源路由，由领域服务完成分派。"""
-from __future__ import annotations
+"""业务路由汇总：班组锁定专用路由（连字符 + 下划线别名）先注册，通用资源路由兜底。"""
+from app.routers import crew_lock, resource
 
-from app.routers import resource
-
-ROUTERS = [resource]
+ROUTERS = [crew_lock.router, crew_lock.alias_router, resource.router]

@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 
 from app.seed import SEED_ROWS
+from app.crew.seed_data import CREW_COLLECTIONS
 
 
 class Store:
@@ -19,12 +20,18 @@ class Store:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS modules (name TEXT PRIMARY KEY, records TEXT NOT NULL)"
             )
+            seed_rows = [
+                (name, json.dumps(rows, ensure_ascii=False))
+                for name, rows in SEED_ROWS.items()
+            ]
+            # 班组可兑现排期锁定的领域集合与示例场景随库一起初始化。
+            seed_rows.extend(
+                (name, json.dumps(rows, ensure_ascii=False))
+                for name, rows in CREW_COLLECTIONS.items()
+            )
             db.executemany(
                 "INSERT OR IGNORE INTO modules VALUES (?,?)",
-                [
-                    (name, json.dumps(rows, ensure_ascii=False))
-                    for name, rows in SEED_ROWS.items()
-                ],
+                seed_rows,
             )
 
     def connect(self):
@@ -52,6 +59,25 @@ class Store:
         ).fetchone()
         return json.loads(row[0]) if row else []
 
+    @contextmanager
+    def edit_many(self, modules):
+        """一个 SQLite 事务内同时装载并写回多个集合，保证跨集合领域操作原子。"""
+        names = list(modules)
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            collections = {name: self.read(db, name) for name in names}
+            token = self.active.set((db, "__many__", collections))
+            try:
+                yield collections
+                for name, records in collections.items():
+                    db.execute(
+                        "INSERT INTO modules(name, records) VALUES (?, ?) "
+                        "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                        (name, json.dumps(records, ensure_ascii=False)),
+                    )
+            finally:
+                self.active.reset(token)
+
     def module_names(self):
         return sorted(SEED_ROWS)
 
@@ -72,6 +98,9 @@ class Store:
             for key, encoded in db.execute(
                 "SELECT name, records FROM modules ORDER BY name"
             ):
+                # crew_* 是班组锁定领域的内部集合，不作为 18 个业务模块上墙。
+                if key.startswith("crew_"):
+                    continue
                 rows = json.loads(encoded)
                 modules.append(
                     dict(

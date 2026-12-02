@@ -9,16 +9,25 @@
 
 ```text
 .
+├── backend/                  FastAPI（Python） 后端
+│   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/crew_lock.py 班组可兑现排期锁定专用接口（/api/crew-lock，含 /api/crew_lock 别名）
+│   ├── app/crew/             班组锁定领域：规则、场景种子、CrewLockService
+│   ├── app/services/<key>.py    每个模块独立领域逻辑（vendor_quote / rehearsal_schedule 已接入班组承诺动作）
+│   ├── app/services/base.py     共享服务骨架
+│   ├── app/store.py          内存数据仓库 + SQLite 持久化（支持多集合原子事务）
+│   ├── tests/               班组锁定验收测试（pytest）
+│   ├── scripts/crew_scenario_http.py  需求叙事的端到端 HTTP 验收脚本
+│   ├── crew_lock_API.md      班组锁定接口与场景说明
+│   └── app/seed.py          通用 18 模块示例数据
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
-│   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
+│   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台（供应商报价/排期统筹页内嵌班组面板）
+│   ├── src/views/CrewLockView.vue      班组可兑现排期锁定控制台（/crew-lock）
+│   ├── src/components/CrewEntryPanel.vue 两个业务入口共用的承诺核对面板
+│   ├── src/api/crew-lock.ts            班组锁定接口封装
 │   ├── src/data/modules.ts              18个业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
-├── backend/                  FastAPI（Python） 后端
-│   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
-│   ├── app/services/<key>.py    每个模块独立领域逻辑
-│   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
 └── docker-compose.yml
 ```
@@ -68,6 +77,21 @@ npm run dev
 | 排期统筹 | `rehearsal_schedule` | 时间节点 | 任务名称、开始时间、截止时间 |
 | 合同管理 | `contract` | 服务合同 | 签约方、服务内容、合同金额 |
 | 善后收尾 | `post_wedding` | 收尾记录 | 归还事项、结算金额、完成日期 |
+
+## 班组可兑现排期锁定（新增跨模块能力）
+
+供应商报价的布场班组人数可兑现为持久化的「布场人力承诺」，排期统筹确认排期时
+按同一项有效承诺的人数/服务时段/现场资质与班组重叠时段产能开具可施工回执，
+并覆盖 8→6 更正、A/B 重叠任务、剩余名额对账、实际签到、替班与重复回签、
+不足改排与恢复原申请等规则。完整接口与叙事步骤见
+[`backend/crew_lock_API.md`](backend/crew_lock_API.md)。
+
+- 前端入口：导航「班组排期锁定」(`/crew-lock`)；`供应商报价` 与 `排期统筹`
+  两个模块页内嵌同一数据源的核对面板，刷新后人数、资质、剩余名额一致。
+- 后端领域代码：`backend/app/crew/`（规则、种子场景、服务），路由
+  `backend/app/routers/crew_lock.py`，前缀 `/api/crew-lock`（`/api/crew_lock` 别名）。
+- 验收：`cd backend && .venv/bin/python -m pytest tests/ -q`，
+  或启动服务后 `.venv/bin/python scripts/crew_scenario_http.py`。
 
 ## 约定
 
